@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pon orden a la escala</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Librería de audio Tone.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            touch-action: none;
+            background-color: #ffffff; /* Color de fondo principal blanco */
+        }
+        h1, .note, .submit-btn, .menu-btn {
+            font-family: 'Fredoka One', cursive;
+        }
+        .scale-slot {
+            border: 3px dashed #8FD14F; /* Verde de la imagen */
+            background-color: #F5F5F5; /* Gris claro */
+            transition: background-color 0.2s, border-color 0.2s;
+        }
+        .note-pool {
+            min-height: 100px;
+        }
+        .note {
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+            transition: transform 0.2s;
+        }
+        .note:active {
+            cursor: grabbing;
+            transform: scale(1.1);
+        }
+        .dragging {
+            opacity: 0.4;
+        }
+        .drag-over {
+            background-color: #cce8b3; /* Verde más claro */
+            border-color: #8FD14F;
+        }
+        .correct {
+            border-color: #4ade80 !important;
+            background-color: #dcfce7 !important;
+        }
+        .incorrect {
+            border-color: #f87171 !important;
+            background-color: #fee2e2 !important;
+        }
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-6xl mx-auto p-4 md:p-8 bg-white rounded-2xl shadow-2xl border-4" style="border-color: #604CC3;">
+        
+        <!-- Pantalla de Menú -->
+        <div id="menu-screen">
+            <header class="text-center mb-8">
+                <h1 class="text-4xl md:text-5xl" style="color: #604CC3;">Pon orden a la escala</h1>
+                <p class="mt-2 text-xl" style="color: #604CC3;">Elige un modo de juego</p>
+            </header>
+            <div class="flex flex-col items-center gap-4">
+                <button data-mode="individual" class="menu-btn text-white text-2xl w-full max-w-sm py-4 rounded-xl shadow-lg hover:bg-opacity-90 transition-all duration-150" style="background-color: #FF6600;">Individual</button>
+                <button data-mode="players" class="menu-btn text-white text-2xl w-full max-w-sm py-4 rounded-xl shadow-lg hover:bg-opacity-90 transition-all duration-150" style="background-color: #8FD14F;">Dos Jugadores</button>
+                <button data-mode="teams" class="menu-btn text-white text-2xl w-full max-w-sm py-4 rounded-xl shadow-lg hover:bg-opacity-90 transition-all duration-150" style="background-color: #3B82F6;">Juego en Equipo</button>
+            </div>
+        </div>
+
+        <!-- Pantalla de Juego -->
+        <div id="game-screen" class="hidden">
+            <header class="text-center mb-6">
+                <h1 id="scale-title" class="text-3xl md:text-4xl" style="color: #604CC3;">Ordena la Escala</h1>
+                <div id="turn-display" class="mt-2 text-2xl font-bold" style="color: #8FD14F;"></div>
+                <div id="score-display" class="mt-1 text-lg font-bold" style="color: #3B82F6;"></div>
+                <p id="feedback-message" class="mt-2 text-lg font-bold h-6" style="color: #604CC3;">&nbsp;</p>
+            </header>
+
+            <div id="scale-slots-container" class="flex flex-wrap justify-center gap-4 mb-8"></div>
+            <div id="note-pool-container" class="note-pool flex flex-wrap items-center justify-center gap-4 p-4 rounded-lg" style="background-color: #F5F5F5;"></div>
+
+            <div class="mt-8 text-center flex flex-wrap justify-center gap-4">
+                <button id="submit-btn" class="submit-btn text-white text-2xl px-12 py-3 rounded-xl shadow-lg" style="background-color: #604CC3;">Comprobar</button>
+                <button id="replay-scale-btn" class="submit-btn hidden text-white text-2xl px-8 py-3 rounded-xl shadow-lg" style="background-color: #3B82F6;">Tocar Escala</button>
+                <button id="next-turn-btn" class="submit-btn hidden text-white text-2xl px-12 py-3 rounded-xl shadow-lg" style="background-color: #8FD14F;">Siguiente Turno</button>
+                <button id="end-game-btn" class="submit-btn hidden text-white text-2xl px-12 py-3 rounded-xl shadow-lg" style="background-color: #604CC3;">Ver Resultados</button>
+                <button id="main-menu-btn" class="submit-btn hidden text-white text-2xl px-12 py-3 rounded-xl shadow-lg" style="background-color: #604CC3;">Menú Principal</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // --- DATOS DEL JUEGO ---
+    const allScales = [
+        // --- ESCALAS MAYORES ---
+        { name: 'Do Mayor', notes: [ { name: 'Do', position: 1, pitch: 'C4' }, { name: 'Re', position: 2, pitch: 'D4' }, { name: 'Mi', position: 3, pitch: 'E4' }, { name: 'Fa', position: 4, pitch: 'F4' }, { name: 'Sol', position: 5, pitch: 'G4' }, { name: 'La', position: 6, pitch: 'A4' }, { name: 'Si', position: 7, pitch: 'B4' }, { name: 'Do', position: 8, pitch: 'C5' } ] },
+        { name: 'Sol Mayor (1♯)', notes: [ { name: 'Sol', position: 1, pitch: 'G3' }, { name: 'La', position: 2, pitch: 'A3' }, { name: 'Si', position: 3, pitch: 'B3' }, { name: 'Do', position: 4, pitch: 'C4' }, { name: 'Re', position: 5, pitch: 'D4' }, { name: 'Mi', position: 6, pitch: 'E4' }, { name: 'Fa♯', position: 7, pitch: 'F#4' }, { name: 'Sol', position: 8, pitch: 'G4' } ] },
+        { name: 'Re Mayor (2♯)', notes: [ { name: 'Re', position: 1, pitch: 'D4' }, { name: 'Mi', position: 2, pitch: 'E4' }, { name: 'Fa♯', position: 3, pitch: 'F#4' }, { name: 'Sol', position: 4, pitch: 'G4' }, { name: 'La', position: 5, pitch: 'A4' }, { name: 'Si', position: 6, pitch: 'B4' }, { name: 'Do♯', position: 7, pitch: 'C#5' }, { name: 'Re', position: 8, pitch: 'D5' } ] },
+        { name: 'La Mayor (3♯)', notes: [ { name: 'La', position: 1, pitch: 'A3' }, { name: 'Si', position: 2, pitch: 'B3' }, { name: 'Do♯', position: 3, pitch: 'C#4' }, { name: 'Re', position: 4, pitch: 'D4' }, { name: 'Mi', position: 5, pitch: 'E4' }, { name: 'Fa♯', position: 6, pitch: 'F#4' }, { name: 'Sol♯', position: 7, pitch: 'G#4' }, { name: 'La', position: 8, pitch: 'A4' } ] },
+        { name: 'Mi Mayor (4♯)', notes: [ { name: 'Mi', position: 1, pitch: 'E3' }, { name: 'Fa♯', position: 2, pitch: 'F#3' }, { name: 'Sol♯', position: 3, pitch: 'G#3' }, { name: 'La', position: 4, pitch: 'A3' }, { name: 'Si', position: 5, pitch: 'B3' }, { name: 'Do♯', position: 6, pitch: 'C#4' }, { name: 'Re♯', position: 7, pitch: 'D#4' }, { name: 'Mi', position: 8, pitch: 'E4' } ] },
+        { name: 'Fa Mayor (1♭)', notes: [ { name: 'Fa', position: 1, pitch: 'F3' }, { name: 'Sol', position: 2, pitch: 'G3' }, { name: 'La', position: 3, pitch: 'A3' }, { name: 'Si♭', position: 4, pitch: 'Bb3' }, { name: 'Do', position: 5, pitch: 'C4' }, { name: 'Re', position: 6, pitch: 'D4' }, { name: 'Mi', position: 7, pitch: 'E4' }, { name: 'Fa', position: 8, pitch: 'F4' } ] },
+        { name: 'Si♭ Mayor (2♭)', notes: [ { name: 'Si♭', position: 1, pitch: 'Bb3' }, { name: 'Do', position: 2, pitch: 'C4' }, { name: 'Re', position: 3, pitch: 'D4' }, { name: 'Mi♭', position: 4, pitch: 'Eb4' }, { name: 'Fa', position: 5, pitch: 'F4' }, { name: 'Sol', position: 6, pitch: 'G4' }, { name: 'La', position: 7, pitch: 'A4' }, { name: 'Si♭', position: 8, pitch: 'Bb4' } ] },
+        { name: 'Mi♭ Mayor (3♭)', notes: [ { name: 'Mi♭', position: 1, pitch: 'Eb3' }, { name: 'Fa', position: 2, pitch: 'F3' }, { name: 'Sol', position: 3, pitch: 'G3' }, { name: 'La♭', position: 4, pitch: 'Ab3' }, { name: 'Si♭', position: 5, pitch: 'Bb3' }, { name: 'Do', position: 6, pitch: 'C4' }, { name: 'Re', position: 7, pitch: 'D4' }, { name: 'Mi♭', position: 8, pitch: 'Eb4' } ] },
+        { name: 'La♭ Mayor (4♭)', notes: [ { name: 'La♭', position: 1, pitch: 'Ab3' }, { name: 'Si♭', position: 2, pitch: 'Bb3' }, { name: 'Do', position: 3, pitch: 'C4' }, { name: 'Re♭', position: 4, pitch: 'Db4' }, { name: 'Mi♭', position: 5, pitch: 'Eb4' }, { name: 'Fa', position: 6, pitch: 'F4' }, { name: 'Sol', position: 7, pitch: 'G4' }, { name: 'La♭', position: 8, pitch: 'Ab4' } ] },
+        // --- ESCALAS MENORES (NATURALES) ---
+        { name: 'La Menor (0)', notes: [ { name: 'La', position: 1, pitch: 'A3' }, { name: 'Si', position: 2, pitch: 'B3' }, { name: 'Do', position: 3, pitch: 'C4' }, { name: 'Re', position: 4, pitch: 'D4' }, { name: 'Mi', position: 5, pitch: 'E4' }, { name: 'Fa', position: 6, pitch: 'F4' }, { name: 'Sol', position: 7, pitch: 'G4' }, { name: 'La', position: 8, pitch: 'A4' } ] },
+        { name: 'Mi Menor (1♯)', notes: [ { name: 'Mi', position: 1, pitch: 'E4' }, { name: 'Fa♯', position: 2, pitch: 'F#4' }, { name: 'Sol', position: 3, pitch: 'G4' }, { name: 'La', position: 4, pitch: 'A4' }, { name: 'Si', position: 5, pitch: 'B4' }, { name: 'Do', position: 6, pitch: 'C5' }, { name: 'Re', position: 7, pitch: 'D5' }, { name: 'Mi', position: 8, pitch: 'E5' } ] },
+        { name: 'Si Menor (2♯)', notes: [ { name: 'Si', position: 1, pitch: 'B3' }, { name: 'Do♯', position: 2, pitch: 'C#4' }, { name: 'Re', position: 3, pitch: 'D4' }, { name: 'Mi', position: 4, pitch: 'E4' }, { name: 'Fa♯', position: 5, pitch: 'F#4' }, { name: 'Sol', position: 6, pitch: 'G4' }, { name: 'La', position: 7, pitch: 'A4' }, { name: 'Si', position: 8, pitch: 'B4' } ] },
+        { name: 'Re Menor (1♭)', notes: [ { name: 'Re', position: 1, pitch: 'D4' }, { name: 'Mi', position: 2, pitch: 'E4' }, { name: 'Fa', position: 3, pitch: 'F4' }, { name: 'Sol', position: 4, pitch: 'G4' }, { name: 'La', position: 5, pitch: 'A4' }, { name: 'Si♭', position: 6, pitch: 'Bb4' }, { name: 'Do', position: 7, pitch: 'C5' }, { name: 'Re', position: 8, pitch: 'D5' } ] },
+        { name: 'Sol Menor (2♭)', notes: [ { name: 'Sol', position: 1, pitch: 'G3' }, { name: 'La', position: 2, pitch: 'A3' }, { name: 'Si♭', position: 3, pitch: 'Bb3' }, { name: 'Do', position: 4, pitch: 'C4' }, { name: 'Re', position: 5, pitch: 'D4' }, { name: 'Mi♭', position: 6, pitch: 'Eb4' }, { name: 'Fa', position: 7, pitch: 'F4' }, { name: 'Sol', position: 8, pitch: 'G4' } ] },
+        { name: 'Do Menor (3♭)', notes: [ { name: 'Do', position: 1, pitch: 'C4' }, { name: 'Re', position: 2, pitch: 'D4' }, { name: 'Mi♭', position: 3, pitch: 'Eb4' }, { name: 'Fa', position: 4, pitch: 'F4' }, { name: 'Sol', position: 5, pitch: 'G4' }, { name: 'La♭', position: 6, pitch: 'Ab4' }, { name: 'Si♭', position: 7, pitch: 'Bb4' }, { name: 'Do', position: 8, pitch: 'C5' } ] },
+    ];
+    const noteColors = ['#3B82F6', '#FBBF24', '#A855F7', '#F97316', '#22C55E', '#EF4444', '#F87171', '#38BDF8'];
+
+    // --- ELEMENTOS DEL DOM ---
+    const menuScreen = document.getElementById('menu-screen');
+    const gameScreen = document.getElementById('game-screen');
+    const scaleTitle = document.getElementById('scale-title');
+    const turnDisplay = document.getElementById('turn-display');
+    const scoreDisplay = document.getElementById('score-display');
+    const feedbackMessage = document.getElementById('feedback-message');
+    const scaleSlotsContainer = document.getElementById('scale-slots-container');
+    const notePoolContainer = document.getElementById('note-pool-container');
+    const submitBtn = document.getElementById('submit-btn');
+    const replayScaleBtn = document.getElementById('replay-scale-btn');
+    const nextTurnBtn = document.getElementById('next-turn-btn');
+    const endGameBtn = document.getElementById('end-game-btn');
+    const mainMenuBtn = document.getElementById('main-menu-btn');
+
+    // --- ESTADO DEL JUEGO ---
+    let draggedElement = null, currentScale = null, audioStarted = false;
+    let gameMode = '', currentPlayer = 1, totalPlayers = 1, scores = {};
+    const synth = new Tone.Synth().toDestination();
+
+    // --- FUNCIONES DEL JUEGO ---
+    function shuffle(array) {
+        return array.sort(() => Math.random() - 0.5);
+    }
+
+    function startGame(mode) {
+        gameMode = mode;
+        currentPlayer = 1;
+        if (mode === 'individual') {
+            totalPlayers = 1;
+            scores = { 1: 0 };
+        } else if (mode === 'players') {
+            totalPlayers = 2;
+            scores = { 1: 0, 2: 0 };
+        } else if (mode === 'teams') {
+            totalPlayers = 2; // Dos equipos
+            scores = { 1: 0, 2: 0 };
+        }
+        menuScreen.classList.add('hidden');
+        gameScreen.classList.remove('hidden');
+        initializeRound();
+    }
+
+    function initializeRound() {
+        // Limpiar tablero
+        scaleSlotsContainer.innerHTML = '';
+        notePoolContainer.innerHTML = '';
+        feedbackMessage.innerHTML = '&nbsp;';
+        
+        // Configurar botones
+        submitBtn.classList.remove('hidden');
+        replayScaleBtn.classList.add('hidden');
+        nextTurnBtn.classList.add('hidden');
+        endGameBtn.classList.add('hidden');
+        mainMenuBtn.classList.add('hidden');
+        submitBtn.disabled = false;
+
+        // Mostrar turno y puntuación
+        updateTurnDisplay();
+        updateScoreDisplay();
+
+        // Preparar la escala
+        currentScale = allScales[Math.floor(Math.random() * allScales.length)];
+        scaleTitle.textContent = `Ordena la Escala de ${currentScale.name}`;
+        
+        const shuffledNotes = shuffle([...currentScale.notes]);
+
+        shuffledNotes.forEach((note) => {
+            const noteEl = document.createElement('div');
+            noteEl.id = `note-${note.position}`;
+            noteEl.dataset.position = note.position;
+            noteEl.textContent = note.name;
+            noteEl.draggable = true;
+            noteEl.className = `note text-white text-2xl w-24 h-24 rounded-full flex items-center justify-center shadow-lg`;
+            noteEl.style.backgroundColor = noteColors[note.position - 1];
+            notePoolContainer.appendChild(noteEl);
+        });
+
+        currentScale.notes.forEach(note => {
+            const slotEl = document.createElement('div');
+            slotEl.className = 'scale-slot rounded-full w-24 h-24 flex items-center justify-center';
+            slotEl.dataset.correctPosition = note.position;
+            scaleSlotsContainer.appendChild(slotEl);
+        });
+
+        addDragDropListeners();
+    }
+
+    function addDragDropListeners() {
+        document.querySelectorAll('.note').forEach(d => {
+            d.addEventListener('dragstart', handleDragStart);
+            d.addEventListener('dragend', handleDragEnd);
+        });
+        document.querySelectorAll('.scale-slot').forEach(z => {
+            z.addEventListener('dragover', handleDragOver);
+            z.addEventListener('dragenter', handleDragEnter);
+            z.addEventListener('dragleave', handleDragLeave);
+            z.addEventListener('drop', handleDrop);
+        });
+        notePoolContainer.addEventListener('dragover', handleDragOver);
+        notePoolContainer.addEventListener('drop', handleDropOnPool);
+    }
+    
+    // --- MANEJADORES DE EVENTOS ---
+    function handleDragStart(e) {
+        if (!audioStarted) { Tone.start(); audioStarted = true; }
+        draggedElement = e.target;
+        setTimeout(() => e.target.classList.add('dragging'), 0);
+    }
+    function handleDragEnd(e) { e.target.classList.remove('dragging'); }
+    function handleDragOver(e) { e.preventDefault(); }
+    function handleDragEnter(e) { if (e.target.closest('.scale-slot')) e.target.closest('.scale-slot').classList.add('drag-over'); }
+    function handleDragLeave(e) { if (e.target.closest('.scale-slot')) e.target.closest('.scale-slot').classList.remove('drag-over'); }
+    
+    function handleDrop(e) {
+        e.preventDefault();
+        const dropZone = e.target.closest('.scale-slot');
+        if (dropZone) {
+            dropZone.classList.remove('drag-over');
+            
+            if (dropZone.firstChild) {
+                notePoolContainer.appendChild(dropZone.firstChild);
+            }
+            dropZone.appendChild(draggedElement);
+            
+            const noteData = currentScale.notes.find(n => n.position == draggedElement.dataset.position);
+            if (noteData?.pitch) synth.triggerAttackRelease(noteData.pitch, "8n");
+        }
+    }
+    
+    function handleDropOnPool(e) {
+        e.preventDefault();
+        notePoolContainer.appendChild(draggedElement);
+    }
+
+    function checkAnswers() {
+        let correctCount = 0;
+        scaleSlotsContainer.querySelectorAll('.scale-slot').forEach(slot => {
+            const droppedNote = slot.firstChild;
+            if (droppedNote && slot.dataset.correctPosition === droppedNote.dataset.position) {
+                correctCount++;
+                slot.classList.add('correct');
+            } else {
+                slot.classList.add('incorrect');
+            }
+        });
+
+        scores[currentPlayer] += correctCount;
+        updateScoreDisplay();
+        
+        if (correctCount === currentScale.notes.length) {
+            feedbackMessage.textContent = "¡Perfecto! Escucha la escala.";
+            playScale();
+            replayScaleBtn.classList.remove('hidden'); 
+        } else {
+            feedbackMessage.textContent = `¡Has colocado ${correctCount} de ${currentScale.notes.length} correctamente!`;
+        }
+        
+        submitBtn.classList.add('hidden');
+        document.querySelectorAll('.note').forEach(d => d.draggable = false);
+
+        if (gameMode === 'individual') {
+            mainMenuBtn.classList.remove('hidden');
+        } else {
+            if (currentPlayer < totalPlayers) {
+                nextTurnBtn.classList.remove('hidden');
+            } else {
+                endGameBtn.classList.remove('hidden');
+            }
+        }
+    }
+
+    function nextTurn() {
+        currentPlayer++;
+        initializeRound();
+    }
+
+    function showFinalResults() {
+        scaleSlotsContainer.innerHTML = '';
+        notePoolContainer.innerHTML = '';
+        replayScaleBtn.classList.add('hidden');
+        nextTurnBtn.classList.add('hidden');
+        endGameBtn.classList.add('hidden');
+        mainMenuBtn.classList.remove('hidden');
+        
+        let winnerText = '';
+        if (gameMode === 'players') {
+            if (scores[1] > scores[2]) winnerText = '¡Gana el Jugador 1!';
+            else if (scores[2] > scores[1]) winnerText = '¡Gana el Jugador 2!';
+            else winnerText = '¡Es un empate!';
+        } else if (gameMode === 'teams') {
+            if (scores[1] > scores[2]) winnerText = '¡Gana el Equipo 1!';
+            else if (scores[2] > scores[1]) winnerText = '¡Gana el Equipo 2!';
+            else winnerText = '¡Es un empate!';
+        }
+        scaleTitle.textContent = 'Resultados Finales';
+        feedbackMessage.textContent = winnerText;
+    }
+
+    function goToMainMenu() {
+        gameScreen.classList.add('hidden');
+        menuScreen.classList.remove('hidden');
+    }
+
+    // --- FUNCIONES AUXILIARES ---
+    function updateTurnDisplay() {
+        if (gameMode === 'players') turnDisplay.textContent = `Turno del Jugador ${currentPlayer}`;
+        else if (gameMode === 'teams') turnDisplay.textContent = `Turno del Equipo ${currentPlayer}`;
+        else turnDisplay.textContent = '';
+    }
+    function updateScoreDisplay() {
+        if (gameMode === 'individual') scoreDisplay.textContent = `Puntuación: ${scores[1]}`;
+        else if (gameMode === 'players') scoreDisplay.textContent = `Jugador 1: ${scores[1]} - Jugador 2: ${scores[2]}`;
+        else if (gameMode === 'teams') scoreDisplay.textContent = `Equipo 1: ${scores[1]} - Equipo 2: ${scores[2]}`;
+    }
+    function playScale() {
+        const correctPitches = currentScale.notes.sort((a, b) => a.position - b.position).map(n => n.pitch);
+        const sequence = new Tone.Sequence((time, note) => {
+            synth.triggerAttackRelease(note, 0.4, time);
+        }, correctPitches, "4n").start(0);
+        Tone.Transport.start();
+        setTimeout(() => { Tone.Transport.stop(); sequence.dispose(); }, correctPitches.length * 500);
+    }
+
+    // --- INICIO ---
+    document.querySelectorAll('.menu-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => startGame(e.currentTarget.dataset.mode));
+    });
+    submitBtn.addEventListener('click', checkAnswers);
+    replayScaleBtn.addEventListener('click', playScale); // Evento para el nuevo botón
+    nextTurnBtn.addEventListener('click', nextTurn);
+    endGameBtn.addEventListener('click', showFinalResults);
+    mainMenuBtn.addEventListener('click', goToMainMenu);
+    </script>
+</body>
+</html>
